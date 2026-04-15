@@ -1,0 +1,61 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+    }
+
+    function isOwner(employeeId) {
+      return isAuthenticated() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.employeeId == employeeId;
+    }
+
+    // Users collection
+    match /users/{userId} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow write: if isAdmin();
+    }
+
+    // Employees collection
+    match /employees/{employeeId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Daily codes collection
+    match /dailyCodes/{codeId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Attendances collection
+    match /attendances/{attendanceId} {
+      // Admin can read all, employee can read own
+      allow read: if isAuthenticated() &&
+        (isAdmin() || isOwner(resource.data.employeeId));
+
+      // Any authenticated user can create attendance (check-in)
+      allow create: if isAuthenticated();
+
+      // Only admin can update/delete
+      allow update, delete: if isAdmin();
+    }
+
+    // Salaries collection
+    match /salaries/{salaryId} {
+      // Admin can read all, employee can read own
+      allow read: if isAuthenticated() &&
+        (isAdmin() || isOwner(resource.data.employeeId));
+
+      // Only admin can write
+      allow create, update, delete: if isAdmin();
+    }
+  }
+}
